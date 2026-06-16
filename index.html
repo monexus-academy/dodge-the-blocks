@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Dodge the Blocks</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #1a1a2e;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      font-family: monospace;
+    }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+<script>
+const W = 600, H = 700;
+
+let player, blocks, score = 0, scoreText, gameOver = false;
+let spawnTimer = 0, spawnInterval = 800; // ms between spawns
+let cursors;
+let gameOverText, restartText;
+
+function preload() {}
+
+function create() {
+  gameOver = false;
+  score = 0;
+  spawnInterval = 800;
+
+  this.physics.world.setBounds(0, 0, W, H);
+
+  // grid background
+  const gfx = this.add.graphics();
+  gfx.lineStyle(1, 0x3d3d5c, 0.25);
+  for (let x = 0; x <= W; x += 40) { gfx.moveTo(x, 0); gfx.lineTo(x, H); }
+  for (let y = 0; y <= H; y += 40) { gfx.moveTo(0, y); gfx.lineTo(W, y); }
+  gfx.strokePath();
+
+  // player
+  player = this.add.rectangle(W / 2, H - 40, 40, 40, 0x00aaff);
+  this.physics.add.existing(player);
+  player.body.setCollideWorldBounds(true);
+
+  // block group
+  blocks = this.physics.add.group();
+
+  // score
+  scoreText = this.add.text(16, 16, 'Score: 0', {
+    fontSize: '22px', fill: '#ffffff', fontFamily: 'monospace'
+  });
+
+  // game over texts (hidden)
+  gameOverText = this.add.text(W / 2, H / 2 - 30, 'GAME OVER', {
+    fontSize: '52px', fill: '#ff4444', fontFamily: 'monospace', fontStyle: 'bold'
+  }).setOrigin(0.5).setVisible(false).setDepth(10);
+
+  restartText = this.add.text(W / 2, H / 2 + 30, 'Press SPACE to restart', {
+    fontSize: '20px', fill: '#aaaaaa', fontFamily: 'monospace'
+  }).setOrigin(0.5).setVisible(false).setDepth(10);
+
+  // input
+  cursors = this.input.keyboard.createCursorKeys();
+  this.input.keyboard.on('keydown-SPACE', () => {
+    if (gameOver) this.scene.restart();
+  });
+
+  // collision
+  this.physics.add.overlap(player, blocks, hitBlock, null, this);
+}
+
+function hitBlock(playerObj, blockObj) {
+  if (gameOver) return;
+  gameOver = true;
+  gameOverText.setVisible(true);
+  restartText.setVisible(true);
+  playerObj.setFillStyle(0x555555);
+  this.physics.pause();
+}
+
+function update(time, delta) {
+  if (gameOver) return;
+
+  // player movement
+  const speed = 250;
+  player.body.setVelocityX(0);
+  if (cursors.left.isDown) player.body.setVelocityX(-speed);
+  else if (cursors.right.isDown) player.body.setVelocityX(speed);
+
+  // score = survival time in seconds
+  score = Math.floor(time / 100);
+  scoreText.setText('Score: ' + score);
+
+  // difficulty ramp: blocks spawn faster over time
+  spawnInterval = Math.max(200, 800 - Math.floor(score / 60) * 50);
+
+  // spawn blocks
+  spawnTimer += delta;
+  if (spawnTimer >= spawnInterval) {
+    spawnTimer = 0;
+    const x = Phaser.Math.Between(30, W - 30);
+    const size = Phaser.Math.Between(18, 34);
+    const block = this.add.rectangle(x, -20, size, size, 0xff4444);
+    this.physics.add.existing(block);
+    block.body.setVelocityY(Phaser.Math.Between(180, 300 + Math.floor(score / 40) * 20));
+    blocks.add(block);
+  }
+
+  // destroy blocks that leave the screen
+  blocks.getChildren().forEach(b => {
+    if (b.y > H + 40) b.destroy();
+  });
+
+  // player pulse effect
+  player.setAlpha(0.85 + 0.15 * Math.sin(time / 150));
+}
+
+const config = {
+  type: Phaser.AUTO,
+  width: W, height: H,
+  backgroundColor: '#1a1a2e',
+  physics: {
+    default: 'arcade',
+    arcade: { gravity: { y: 0 }, debug: false }
+  },
+  scene: { preload, create, update }
+};
+
+new Phaser.Game(config);
+</script>
+</body>
+</html>
